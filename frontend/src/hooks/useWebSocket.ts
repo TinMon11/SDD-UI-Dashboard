@@ -18,6 +18,7 @@ interface SnapshotMsg {
   total_tokens: number
   started_at: number | null
   project_name?: string
+  current_session_id?: string
 }
 
 interface AgentStartMsg {
@@ -57,16 +58,21 @@ interface AgentToolMsg {
 interface SessionResetMsg {
   type: 'session_reset'
   project_name: string
+  session_id?: string
 }
 
-type WsMessage = SnapshotMsg | AgentStartMsg | AgentOutputMsg | AgentStopMsg | SessionUpdateMsg | AgentToolMsg | SessionResetMsg
+interface AgentOrphanedMsg {
+  type: 'agent_orphaned'
+  agent_id: string
+}
+
+type WsMessage = SnapshotMsg | AgentStartMsg | AgentOutputMsg | AgentStopMsg | SessionUpdateMsg | AgentToolMsg | SessionResetMsg | AgentOrphanedMsg
 
 // ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
 
-const MAX_RETRIES = 5
-const BASE_DELAY_MS = 1000
+const RETRY_DELAYS_MS = [2000, 3000, 4000]
 
 function buildWsUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -112,6 +118,9 @@ export function useWebSocket(): void {
 
       ws.onclose = () => {
         if (unmountedRef.current) return
+        // Mark any still-running agents as orphaned — the session may have
+        // ended without firing SubagentStop (e.g. Escape cancellation).
+        dispatch({ type: 'ORPHAN_RUNNING' })
         scheduleRetry()
       }
 
@@ -122,11 +131,11 @@ export function useWebSocket(): void {
 
     function scheduleRetry() {
       if (unmountedRef.current) return
-      if (retriesRef.current >= MAX_RETRIES) {
+      if (retriesRef.current >= RETRY_DELAYS_MS.length) {
         dispatch({ type: 'WS_STATUS', status: 'disconnected' })
         return
       }
-      const delay = BASE_DELAY_MS * Math.pow(2, retriesRef.current)
+      const delay = RETRY_DELAYS_MS[retriesRef.current]
       retriesRef.current += 1
       dispatch({ type: 'WS_STATUS', status: 'reconnecting' })
       retryTimerRef.current = setTimeout(() => {
@@ -159,6 +168,7 @@ function dispatchMessage(msg: WsMessage, dispatch: Dispatch<Action>) {
         total_tokens: msg.total_tokens,
         started_at: msg.started_at,
         project_name: msg.project_name,
+        session_id: msg.current_session_id,
       })
       break
     case 'agent_start':
@@ -197,7 +207,10 @@ function dispatchMessage(msg: WsMessage, dispatch: Dispatch<Action>) {
       dispatch({ type: 'AGENT_TOOL', agent_id: msg.agent_id, tool: msg.tool })
       break
     case 'session_reset':
-      dispatch({ type: 'SESSION_RESET', project_name: msg.project_name })
+      dispatch({ type: 'SESSION_RESET', project_name: msg.project_name, session_id: msg.session_id })
+      break
+    case 'agent_orphaned':
+      dispatch({ type: 'AGENT_ORPHAN', agent_id: msg.agent_id })
       break
   }
 }

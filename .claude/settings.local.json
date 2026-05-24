@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(json.dumps\\(d.get\\('hooks', {}\\), indent=2\\)\\)\")",
+      "WebSearch",
+      "WebFetch(domain:docs.anthropic.com)",
+      "Bash(python3 *)",
+      "Bash(py --version)",
+      "Bash(python *)"
+    ]
+  }
+}

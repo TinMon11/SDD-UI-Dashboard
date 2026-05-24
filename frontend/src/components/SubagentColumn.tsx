@@ -90,12 +90,6 @@ export function SubagentColumn({ agent }: SubagentColumnProps) {
       >
         {agent.agent_type}
       </span>
-      <span style={{ color: 'var(--dim)', fontSize: '11px', whiteSpace: 'nowrap' }}>
-        {formatTokens(agent.tokens)}
-      </span>
-      <span style={{ color: 'var(--dim)', fontSize: '11px', whiteSpace: 'nowrap' }}>
-        {formatElapsed(elapsedDisplay)}
-      </span>
     </div>
   )
 
@@ -121,7 +115,7 @@ export function SubagentColumn({ agent }: SubagentColumnProps) {
         <div style={{
           padding: '4px 12px',
           color: 'var(--muted)',
-          fontSize: '11px',
+          fontSize: 'var(--fs-xs)',
           borderBottom: isExpanded ? '1px solid var(--border)' : undefined,
           whiteSpace: 'nowrap',
           overflow: 'hidden',
@@ -140,7 +134,7 @@ export function SubagentColumn({ agent }: SubagentColumnProps) {
               gap: '12px',
               padding: '4px 12px',
               borderBottom: '1px solid var(--border)',
-              fontSize: '11px',
+              fontSize: 'var(--fs-xs)',
               flexShrink: 0,
             }}
           >
@@ -167,7 +161,7 @@ export function SubagentColumn({ agent }: SubagentColumnProps) {
           >
             {agent.output.length === 0 ? (
               <div style={{ color: 'var(--dim)', fontStyle: 'italic' }}>
-                {isRunning ? 'Waiting for output...' : 'No output captured.'}
+                {isRunning ? 'Sub-Agent working...' : 'No output captured.'}
               </div>
             ) : (
               agent.output.map((line, i) => <OutputLine key={i} line={line} />)

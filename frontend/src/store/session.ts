@@ -4,7 +4,7 @@ import React, { createContext, useContext, useReducer } from 'react'
 // Types
 // ---------------------------------------------------------------------------
 
-export type AgentStatus = 'running' | 'completed' | 'orphaned' | 'error'
+export type AgentStatus = 'running' | 'completed' | 'orphaned'
 export type WsStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
 
 export interface AgentEntry {
@@ -27,6 +27,7 @@ export interface SessionState {
   ws_status: WsStatus
   orchestrator_lines: string[]
   project_name: string
+  session_id: string
 }
 
 // ---------------------------------------------------------------------------
@@ -40,6 +41,7 @@ export type Action =
       total_tokens: number
       started_at: number | null
       project_name?: string
+      session_id?: string
     }
   | { type: 'AGENT_START'; agent_id: string; agent_type: string; timestamp: string }
   | { type: 'AGENT_OUTPUT'; agent_id: string; content: string; tokens: number; elapsed_seconds: number }
@@ -48,7 +50,9 @@ export type Action =
   | { type: 'WS_STATUS'; status: WsStatus }
   | { type: 'TOGGLE_EXPAND'; agent_id: string }
   | { type: 'AGENT_TOOL'; agent_id: string; tool: string }
-  | { type: 'SESSION_RESET'; project_name: string }
+  | { type: 'SESSION_RESET'; project_name: string; session_id?: string }
+  | { type: 'AGENT_ORPHAN'; agent_id: string }
+  | { type: 'ORPHAN_RUNNING' }
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -88,6 +92,7 @@ const initialState: SessionState = {
   ws_status: 'connecting',
   orchestrator_lines: [],
   project_name: '',
+  session_id: '',
 }
 
 // ---------------------------------------------------------------------------
@@ -121,6 +126,7 @@ function reducer(state: SessionState, action: Action): SessionState {
         total_tokens: action.total_tokens,
         session_elapsed: sessionElapsed,
         project_name: action.project_name ?? state.project_name,
+        session_id: action.session_id ?? state.session_id,
       }
     }
 
@@ -186,6 +192,7 @@ function reducer(state: SessionState, action: Action): SessionState {
         tokens: action.tokens,
         elapsed_seconds: action.elapsed_seconds,
         current_tool: '',
+        expanded: true,
       }
       return {
         ...state,
@@ -234,7 +241,30 @@ function reducer(state: SessionState, action: Action): SessionState {
         ...initialState,
         ws_status: state.ws_status,
         project_name: action.project_name,
+        session_id: action.session_id ?? '',
       }
+    }
+
+    case 'AGENT_ORPHAN': {
+      const agent = state.agents[action.agent_id]
+      if (!agent) return state
+      return {
+        ...state,
+        agents: {
+          ...state.agents,
+          [action.agent_id]: { ...agent, status: 'orphaned', current_tool: '' },
+        },
+      }
+    }
+
+    case 'ORPHAN_RUNNING': {
+      const updated: Record<string, AgentEntry> = {}
+      for (const [id, agent] of Object.entries(state.agents)) {
+        updated[id] = agent.status === 'running'
+          ? { ...agent, status: 'orphaned', current_tool: '' }
+          : agent
+      }
+      return { ...state, agents: updated }
     }
 
     default:

@@ -69,6 +69,49 @@ TranscriptEvent = Union[TextOutputEvent, ToolUseEvent, ToolResultEvent, UsageUpd
 # ---------------------------------------------------------------------------
 
 
+def parse_line_multi(line: str) -> list[TranscriptEvent]:
+    """Like ``parse_line`` but returns ALL events found in a single JSONL line.
+
+    An assistant message may contain both a text block and one or more tool_use
+    blocks.  ``parse_line`` returns only the first; this function returns all of
+    them so callers that need full fidelity (e.g. the transcript watcher) can
+    process every event.
+
+    Never raises — all exceptions are swallowed identically to ``parse_line``.
+    """
+    stripped = line.strip()
+    if not stripped:
+        return []
+
+    try:
+        obj: dict = json.loads(stripped)  # type: ignore[type-arg]
+    except (json.JSONDecodeError, ValueError) as exc:
+        logger.debug("parse_line_multi: invalid JSON — %s | line=%r", exc, line[:120])
+        return []
+
+    if not isinstance(obj, dict):
+        return []
+
+    msg_type: str | None = obj.get("type")
+
+    try:
+        if msg_type == "assistant":
+            return _parse_assistant_multi(obj)
+        if msg_type == "user":
+            event = _parse_user(obj)
+            return [event] if event is not None else []
+        if msg_type == "tool_result":
+            event = _parse_tool_result(obj)
+            return [event] if event is not None else []
+        if msg_type == "usage":
+            event = _parse_usage(obj)
+            return [event] if event is not None else []
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("parse_line_multi: unexpected error processing type=%r — %s", msg_type, exc)
+
+    return []
+
+
 def parse_line(line: str) -> TranscriptEvent | None:
     """Parse a single JSONL line and return a typed event, or ``None``.
 
@@ -214,3 +257,47 @@ def _parse_usage(obj: dict) -> UsageUpdateEvent | None:  # type: ignore[type-arg
     output_tokens = int(obj.get("output_tokens") or 0)
     input_tokens = int(obj.get("input_tokens") or 0)
     return UsageUpdateEvent(output_tokens=output_tokens, input_tokens=input_tokens)
+
+
+def _parse_assistant_multi(obj: dict) -> list[TranscriptEvent]:  # type: ignore[type-arg]
+    """Handle ``type == "assistant"`` messages returning ALL events.
+
+    Unlike ``_parse_assistant``, this collects every text block and every
+    tool_use block found in the content array, so callers receive both a
+    ``TextOutputEvent`` and any ``ToolUseEvent`` entries from the same turn.
+    """
+    message: dict | None = obj.get("message")  # type: ignore[type-arg]
+    if not isinstance(message, dict):
+        message = obj
+
+    content = message.get("content") or []
+    if not isinstance(content, list):
+        content = []
+
+    usage: dict = message.get("usage") or {}  # type: ignore[type-arg]
+    output_tokens: int = int(usage.get("output_tokens") or 0)
+
+    events: list[TranscriptEvent] = []
+    text_seen = False
+
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        block_type = block.get("type")
+
+        if block_type == "text" and not text_seen:
+            text = block.get("text") or ""
+            events.append(TextOutputEvent(text=str(text), output_tokens=output_tokens))
+            text_seen = True
+
+        elif block_type == "tool_use":
+            tool_name = str(block.get("name") or "")
+            tool_input: dict = block.get("input") or {}  # type: ignore[type-arg]
+            if not isinstance(tool_input, dict):
+                tool_input = {}
+            events.append(ToolUseEvent(tool_name=tool_name, tool_input=tool_input))
+
+    if not events and output_tokens:
+        events.append(TextOutputEvent(text="", output_tokens=output_tokens))
+
+    return events

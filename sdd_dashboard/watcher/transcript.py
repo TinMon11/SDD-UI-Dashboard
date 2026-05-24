@@ -27,7 +27,7 @@ from sdd_dashboard.watcher.parser import (
     TextOutputEvent,
     TranscriptEvent,
     UsageUpdateEvent,
-    parse_line,
+    parse_line_multi,
 )
 
 if TYPE_CHECKING:
@@ -59,6 +59,7 @@ class TranscriptWatcher:
     def __init__(self) -> None:
         self._tasks: dict[str, asyncio.Task] = {}  # type: ignore[type-arg]
         self._event_callback: EventCallback | None = None
+        self._last_positions: dict[str, tuple[str, int]] = {}
 
     # ------------------------------------------------------------------
     # Public API
@@ -92,6 +93,65 @@ class TranscriptWatcher:
         self._tasks[agent_id] = task
         logger.debug("start_watching: started task for agent_id=%s path=%s", agent_id, transcript_path)
 
+    _MAX_DIR_POLLERS = 10
+
+    def start_watching_dir(self, agent_id: str, search_dir: str) -> None:
+        """Spawn a directory-poll task that discovers a subagent transcript and tails it."""
+        dir_poller_count = sum(
+            1 for t in self._tasks.values()
+            if t.get_name().startswith("dirwatch-")
+        )
+        if dir_poller_count >= self._MAX_DIR_POLLERS:
+            logger.warning(
+                "start_watching_dir: poller cap reached (%d), skipping for agent_id=%s",
+                self._MAX_DIR_POLLERS,
+                agent_id,
+            )
+            return
+
+        if agent_id in self._tasks:
+            self._tasks[agent_id].cancel()
+
+        task = asyncio.create_task(
+            self._dir_watch(agent_id, search_dir),
+            name=f"dirwatch-{agent_id}",
+        )
+        self._tasks[agent_id] = task
+        logger.debug("start_watching_dir: started for agent_id=%s dir=%s", agent_id, search_dir)
+
+    async def _dir_watch(self, agent_id: str, search_dir: str) -> None:
+        """Poll directory for new .jsonl files, then tail the first new one found."""
+        try:
+            before = set(os.listdir(search_dir)) if os.path.isdir(search_dir) else set()
+        except OSError:
+            before = set()
+
+        found_path: str | None = None
+        while found_path is None:
+            try:
+                await asyncio.sleep(0.5)
+            except asyncio.CancelledError:
+                return
+
+            try:
+                current = set(os.listdir(search_dir)) if os.path.isdir(search_dir) else set()
+            except OSError:
+                continue
+
+            new_jsonl = {f for f in (current - before) if f.endswith(".jsonl")}
+            if new_jsonl:
+                try:
+                    newest = max(
+                        new_jsonl,
+                        key=lambda f: os.path.getmtime(os.path.join(search_dir, f)),
+                    )
+                    found_path = os.path.join(search_dir, newest)
+                except OSError:
+                    continue
+
+        logger.debug("_dir_watch: found transcript for agent_id=%s path=%s", agent_id, found_path)
+        await self._tail(agent_id, found_path)
+
     async def stop_watching(self, agent_id: str) -> None:
         """Cancel the watcher task for *agent_id* and await its completion."""
         task = self._tasks.pop(agent_id, None)
@@ -103,6 +163,7 @@ class TranscriptWatcher:
             await task
         except (asyncio.CancelledError, Exception):
             pass
+        self._last_positions.pop(agent_id, None)
         logger.debug("stop_watching: task cancelled for agent_id=%s", agent_id)
 
     async def stop_all(self) -> None:
@@ -110,6 +171,7 @@ class TranscriptWatcher:
         agent_ids = list(self._tasks.keys())
         for agent_id in agent_ids:
             await self.stop_watching(agent_id)
+        self._last_positions.clear()
 
     # ------------------------------------------------------------------
     # Internal tailing logic
@@ -146,14 +208,7 @@ class TranscriptWatcher:
         # ----------------------------------------------------------
         # Phase 2: catch-up — read everything already in the file
         # ----------------------------------------------------------
-        file_position: int = 0
-        try:
-            with open(transcript_path, "r", encoding="utf-8", errors="replace") as fh:
-                for raw_line in fh:
-                    await self._process_line(agent_id, raw_line, transcript_path)
-                file_position = fh.tell()
-        except OSError as exc:
-            logger.warning("_tail: catch-up read failed — %s", exc)
+        file_position: int = await self._read_new_lines(agent_id, transcript_path, 0)
 
         # ----------------------------------------------------------
         # Phase 3: watch for new content
@@ -218,7 +273,9 @@ class TranscriptWatcher:
                 fh.seek(from_position)
                 for raw_line in fh:
                     await self._process_line(agent_id, raw_line, transcript_path)
-                return fh.tell()
+                new_pos = fh.tell()
+            self._last_positions[agent_id] = (transcript_path, new_pos)
+            return new_pos
         except OSError as exc:
             logger.warning(
                 "_read_new_lines: could not read agent_id=%s — %s", agent_id, exc
@@ -229,23 +286,49 @@ class TranscriptWatcher:
     # Event processing
     # ------------------------------------------------------------------
 
+    def get_last_position(self, agent_id: str) -> tuple[str, int] | None:
+        """Return (path, byte_offset) of the last position read for agent_id, or None."""
+        return self._last_positions.get(agent_id)
+
+    async def read_transcript_once(
+        self, agent_id: str, transcript_path: str, from_position: int = 0
+    ) -> None:
+        """Read an existing transcript file once and emit all events.
+
+        Used for completed sub-agents: reads their own transcript file
+        retroactively after ``SubagentStop`` fires, so output is attributed
+        correctly without contaminating it with parent-agent lines.
+        """
+        if not transcript_path or not os.path.exists(transcript_path):
+            logger.debug(
+                "read_transcript_once: file not found agent_id=%s path=%s",
+                agent_id,
+                transcript_path,
+            )
+            return
+        try:
+            with open(transcript_path, "r", encoding="utf-8", errors="replace") as fh:
+                fh.seek(from_position)
+                for raw_line in fh:
+                    await self._process_line(agent_id, raw_line, transcript_path)
+        except OSError as exc:
+            logger.warning("read_transcript_once: read failed — %s", exc)
+
     async def _process_line(
         self, agent_id: str, raw_line: str, transcript_path: str
     ) -> None:
-        """Parse one raw line, update state, and fire the event callback."""
-        event = parse_line(raw_line)
-        if event is None:
-            return
+        """Parse one raw line, update state, and fire the event callback for each event."""
+        events = parse_line_multi(raw_line)
+        for event in events:
+            await self._update_state(agent_id, event, transcript_path)
 
-        await self._update_state(agent_id, event, transcript_path)
-
-        if self._event_callback is not None:
-            try:
-                await self._event_callback(agent_id, event)
-            except Exception as exc:  # noqa: BLE001
-                logger.warning(
-                    "_process_line: event callback raised — %s", exc, exc_info=True
-                )
+            if self._event_callback is not None:
+                try:
+                    await self._event_callback(agent_id, event)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "_process_line: event callback raised — %s", exc, exc_info=True
+                    )
 
     async def _update_state(
         self, agent_id: str, event: TranscriptEvent, transcript_path: str

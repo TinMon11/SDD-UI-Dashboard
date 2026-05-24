@@ -1,17 +1,21 @@
-@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;700&display=swap');
 @import "tailwindcss";
 
 :root {
   --bg: #080808;
   --surface: #111111;
   --border: #222222;
-  --border-active: #ffffff;
+  --border-active: #d4d4d4;
   --text: #f0f0f0;
   --muted: #888888;
-  --dim: #555555;
+  --dim: #666666;
   --green: #22c55e;
   --red: #ef4444;
   --amber: #f59e0b;
+  --fs-xs: 11px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-lg: 17px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -20,7 +24,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: 'Geist Mono', 'Courier New', monospace;
-  font-size: 12px;
+  font-size: var(--fs-base);
   line-height: 1.6;
   overflow: hidden;
   height: 100vh;

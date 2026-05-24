@@ -4,14 +4,10 @@ import { SubagentColumn } from './SubagentColumn'
 export function SubagentRow() {
   const [state] = useSessionStore()
 
-  // Exclude orchestrator agents; running agents first
+  // Exclude orchestrator agents; sort by start time (stable — no reordering on status change)
   const subagents = Object.values(state.agents)
     .filter(a => !a.agent_type.toLowerCase().includes('orchestrator'))
-    .sort((a, b) => {
-      if (a.status === 'running' && b.status !== 'running') return -1
-      if (b.status === 'running' && a.status !== 'running') return 1
-      return (a.started_at ?? 0) - (b.started_at ?? 0)
-    })
+    .sort((a, b) => (a.started_at ?? 0) - (b.started_at ?? 0))
 
   return (
     <div

@@ -27,7 +27,7 @@ export function OutputLine({ line }: OutputLineProps) {
         color,
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
-        lineHeight: '1.5',
+        lineHeight: '1.6',
         padding: '0 2px',
       }}
     >

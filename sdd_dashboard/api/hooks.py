@@ -44,7 +44,7 @@ async def _handle_start(payload: HookPayload) -> None:
                 project_name=project_name,
             )
         await _watcher.stop_all()
-        await _ws_manager.broadcast_hook_event("session_reset", {"project_name": project_name})
+        await _ws_manager.broadcast_hook_event("session_reset", {"project_name": project_name, "session_id": new_session_id})
         # Continue to register the new agent below
     elif not known_session_id and new_session_id:
         # First agent ever — set session info
@@ -87,10 +87,54 @@ async def _handle_start(payload: HookPayload) -> None:
         if _state_module.session_state.started_at is None:
             _state_module.session_state.started_at = time.time()
 
-    # Start watching the transcript file if a path was provided.
-    # The watcher is module-level; tests can replace _watcher with a stub.
-    if transcript_path:
+    # For the orchestrator, transcript_path IS its own file — watch it live.
+    # For sub-agents, transcript_path is the *parent* agent's file (not their
+    # own), so we skip the live watch here and do a retroactive one-shot read
+    # at SubagentStop using agent_transcript_path instead.
+    #
+    # IMPORTANT: the main Claude Code session (the orchestrator) may not fire
+    # SubagentStart at all, or may fire it with an agent_type that doesn't
+    # include "orchestrator".  When the first subagent starts, we auto-register
+    # a virtual orchestrator from the parent's transcript_path so the panel
+    # gets live output even without an explicit orchestrator hook event.
+    is_orchestrator = "orchestrator" in agent_type.lower()
+    if transcript_path and is_orchestrator:
         _watcher.start_watching(agent_id, transcript_path)
+    elif transcript_path and not is_orchestrator:
+        # Auto-register the orchestrator if none exists yet
+        async with _state_module.state_lock:
+            has_orch = any(
+                "orchestrator" in a.agent_type.lower()
+                for a in _state_module.session_state.agents.values()
+            )
+        if not has_orch:
+            orch_id = f"orch-{session_id}"
+            orch_state = AgentState(
+                agent_id=orch_id,
+                agent_type="orchestrator",
+                session_id=session_id,
+                status=AgentStatus.running,
+                transcript_path=transcript_path,
+                started_at=time.time(),
+            )
+            async with _state_module.state_lock:
+                _state_module.session_state.agents[orch_id] = orch_state
+                if _state_module.session_state.started_at is None:
+                    _state_module.session_state.started_at = time.time()
+            _watcher.start_watching(orch_id, transcript_path)
+            await _ws_manager.broadcast_hook_event(
+                "agent_start",
+                {
+                    "agent_id": orch_id,
+                    "agent_type": "orchestrator",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+
+        # Start dir-watch for this subagent's own transcript
+        from pathlib import Path as _Path
+        transcript_dir = str(_Path(transcript_path).parent)
+        _watcher.start_watching_dir(agent_id, transcript_dir)
 
     await _ws_manager.broadcast_hook_event(
         "agent_start",
@@ -100,6 +144,31 @@ async def _handle_start(payload: HookPayload) -> None:
             "timestamp": datetime.now(timezone.utc).isoformat(),
         },
     )
+
+
+async def _handle_session_stop(payload: HookPayload) -> None:
+    """Mark all running agents as orphaned when the Claude Code session stops.
+
+    The Stop hook fires when Claude Code ends a session (including Escape
+    cancellation), so this is the authoritative signal to close any agents
+    that never received a SubagentStop event.
+    """
+    orphaned_ids: list[str] = []
+    async with _state_module.state_lock:
+        for agent_id, agent in _state_module.session_state.agents.items():
+            if agent.status == AgentStatus.running:
+                agent.status = AgentStatus.orphaned
+                agent.stopped_at = time.time()
+                orphaned_ids.append(agent_id)
+
+    for agent_id in orphaned_ids:
+        await _watcher.stop_watching(agent_id)
+        await _ws_manager.broadcast_hook_event("agent_orphaned", {"agent_id": agent_id})
+
+    if orphaned_ids:
+        logger.info(
+            "Stop hook: orphaned %d running agent(s): %s", len(orphaned_ids), orphaned_ids
+        )
 
 
 async def _handle_stop(payload: HookPayload) -> None:
@@ -157,9 +226,17 @@ async def _handle_stop(payload: HookPayload) -> None:
         _stop_total_tokens = _state_module.session_state.total_tokens
         _stop_started_at = _state_module.session_state.started_at
 
-    # Stop watching the transcript — done outside the lock to avoid holding it
-    # longer than necessary (stop_watching is async but non-blocking in practice).
+    # Stop any watcher that may still be running for this agent (safety net),
+    # then do a one-shot retroactive read of the sub-agent's own transcript.
+    last_pos_entry = _watcher.get_last_position(resolved_id)
     await _watcher.stop_watching(resolved_id)
+    if agent_transcript_path:
+        from_pos = 0
+        if last_pos_entry is not None:
+            watched_path, last_pos = last_pos_entry
+            if watched_path == agent_transcript_path:
+                from_pos = last_pos
+        await _watcher.read_transcript_once(resolved_id, agent_transcript_path, from_position=from_pos)
 
     _elapsed = (
         round(time.time() - _stop_started_at, 2)
@@ -188,6 +265,8 @@ async def handle_hook(payload: HookPayload) -> dict:
         await _handle_start(payload)
     elif event == "SubagentStop":
         await _handle_stop(payload)
+    elif event == "Stop":
+        await _handle_session_stop(payload)
     else:
         logger.warning("Unknown hook_event_name=%r — ignoring", event)
 

@@ -1,9 +1,8 @@
 import { useSessionStore } from '../store/session'
-import { formatTokens, formatElapsed } from '../lib/formatters'
 
 export function Header() {
   const [state] = useSessionStore()
-  const { ws_status, total_tokens, session_elapsed, project_name } = state
+  const { ws_status, project_name, session_id } = state
 
   const wsColor =
     ws_status === 'connected'
@@ -46,13 +45,21 @@ export function Header() {
           letterSpacing: '0.05em',
         }}
       >
-        <span style={{ color: 'var(--green)', fontSize: '10px' }}>●</span>
-        <span style={{ color: 'var(--text)', fontSize: '16px', fontWeight: 700 }}>SDD DASHBOARD</span>
+        <span style={{ color: 'var(--green)', fontSize: 'var(--fs-xs)' }}>●</span>
+        <span style={{ color: 'var(--text)', fontSize: 'var(--fs-lg)', fontWeight: 700 }}>SDD DASHBOARD</span>
       </div>
 
       {/* Project name */}
       {project_name && (
         <span style={{ color: 'var(--muted)', letterSpacing: '0.05em' }}>{project_name}</span>
+      )}
+
+      {/* Session ID badge */}
+      {session_id.length > 0 && (
+        <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: 'var(--fs-sm)' }}>
+          <span style={{ color: 'var(--dim)' }}>session </span>
+          <span style={{ color: 'var(--text)' }}>{session_id.slice(0, 8)}</span>
+        </span>
       )}
 
       {/* Stats */}
@@ -62,25 +69,15 @@ export function Header() {
           alignItems: 'center',
           gap: '24px',
           color: 'var(--muted)',
-          fontSize: '11px',
+          fontSize: 'var(--fs-sm)',
         }}
       >
-        <span>
-          <span style={{ color: 'var(--dim)' }}>tokens </span>
-          <span style={{ color: 'var(--text)' }}>{formatTokens(total_tokens)}</span>
-        </span>
-
-        <span>
-          <span style={{ color: 'var(--dim)' }}>elapsed </span>
-          <span style={{ color: 'var(--text)' }}>{formatElapsed(session_elapsed)}</span>
-        </span>
-
         {/* WS indicator */}
         <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
           <span
             style={{
               color: wsColor,
-              fontSize: '10px',
+              fontSize: 'var(--fs-xs)',
               animation: wsAnimation,
               display: 'inline-block',
             }}

@@ -1,0 +1,34 @@
+interface OutputLineProps {
+  line: string
+}
+
+export function OutputLine({ line }: OutputLineProps) {
+  const trimmed = line.trim()
+  if (!trimmed) return null
+
+  const isError = trimmed.startsWith('Error') || trimmed.startsWith('✗')
+  const isPrompt = line.startsWith('▸ ')
+  const isToolCall = line.startsWith('  ') && !isError && !isPrompt
+
+  const color = isError
+    ? 'var(--red)'
+    : isPrompt
+    ? 'var(--amber)'
+    : isToolCall
+    ? 'var(--muted)'
+    : 'var(--text)'
+
+  return (
+    <div
+      style={{
+        color,
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
+        lineHeight: '1.5',
+        padding: '0 2px',
+      }}
+    >
+      {trimmed}
+    </div>
+  )
+}

@@ -53,8 +53,15 @@ class UsageUpdateEvent:
     input_tokens: int = 0
 
 
+@dataclass(frozen=True)
+class PromptEvent:
+    """The initial user prompt sent to a subagent (first ``user`` message)."""
+
+    text: str
+
+
 # Union alias used throughout the package
-TranscriptEvent = Union[TextOutputEvent, ToolUseEvent, ToolResultEvent, UsageUpdateEvent]
+TranscriptEvent = Union[TextOutputEvent, ToolUseEvent, ToolResultEvent, UsageUpdateEvent, PromptEvent]
 
 
 # ---------------------------------------------------------------------------
@@ -85,6 +92,8 @@ def parse_line(line: str) -> TranscriptEvent | None:
     msg_type: str | None = obj.get("type")
 
     try:
+        if msg_type == "user":
+            return _parse_user(obj)
         if msg_type == "assistant":
             return _parse_assistant(obj)
         if msg_type == "tool_result":
@@ -151,6 +160,27 @@ def _parse_assistant(obj: dict) -> TranscriptEvent | None:  # type: ignore[type-
     # Still emit a TextOutputEvent with empty text so token accounting works
     if output_tokens:
         return TextOutputEvent(text="", output_tokens=output_tokens)
+
+    return None
+
+
+def _parse_user(obj: dict) -> PromptEvent | None:  # type: ignore[type-arg]
+    """Handle ``type == "user"`` messages — extract the initial prompt text."""
+    message: dict = obj.get("message") or obj  # type: ignore[type-arg]
+    if not isinstance(message, dict):
+        return None
+
+    content = message.get("content") or []
+    if isinstance(content, str):
+        text = content.strip()
+        return PromptEvent(text=text) if text else None
+
+    if isinstance(content, list):
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                text = str(block.get("text") or "").strip()
+                if text:
+                    return PromptEvent(text=text)
 
     return None
 

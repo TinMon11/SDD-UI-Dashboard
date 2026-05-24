@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 import sdd_dashboard.state.session as _state_module
 from sdd_dashboard.state.session import AgentState, AgentStatus
+from sdd_dashboard.watcher.transcript import watcher as _watcher
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,11 @@ async def _handle_start(payload: HookPayload) -> None:
         if _state_module.session_state.started_at is None:
             _state_module.session_state.started_at = time.time()
 
+    # Start watching the transcript file if a path was provided.
+    # The watcher is module-level; tests can replace _watcher with a stub.
+    if transcript_path:
+        _watcher.start_watching(agent_id, transcript_path)
+
 
 async def _handle_stop(payload: HookPayload) -> None:
     """Mark an agent as completed. Uses best-effort matching if agent_id is absent."""
@@ -69,6 +75,10 @@ async def _handle_stop(payload: HookPayload) -> None:
         return
 
     agent_transcript_path: str | None = payload.agent_transcript_path
+
+    # resolved_id is the id we actually use to stop the watcher; it may
+    # differ from agent_id when the fallback path matches a different key.
+    resolved_id: str = agent_id
 
     # Always dereference via module so tests can replace the singleton
     async with _state_module.state_lock:
@@ -101,10 +111,15 @@ async def _handle_stop(payload: HookPayload) -> None:
                 matched_id,
             )
             agent = _state_module.session_state.agents[matched_id]
+            resolved_id = matched_id
 
         agent.status = AgentStatus.completed
         agent.stopped_at = time.time()
         agent.agent_transcript_path = agent_transcript_path
+
+    # Stop watching the transcript — done outside the lock to avoid holding it
+    # longer than necessary (stop_watching is async but non-blocking in practice).
+    await _watcher.stop_watching(resolved_id)
 
 
 router = APIRouter()

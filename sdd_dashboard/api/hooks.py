@@ -1,6 +1,7 @@
 import logging
 import time
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 import sdd_dashboard.state.session as _state_module
 from sdd_dashboard.state.session import AgentState, AgentStatus
 from sdd_dashboard.watcher.transcript import watcher as _watcher
+from sdd_dashboard.ws.manager import manager as _ws_manager
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +27,33 @@ class HookPayload(BaseModel):
 
 async def _handle_start(payload: HookPayload) -> None:
     """Register a new agent (or overwrite an existing one) with status=running."""
+    # Detect session change
+    new_session_id = payload.session_id or ""
+    async with _state_module.state_lock:
+        known_session_id = _state_module.session_state.current_session_id
+
+    if new_session_id and known_session_id and new_session_id != known_session_id:
+        # New Claude Code session detected — reset all state
+        async with _state_module.state_lock:
+            project_name = ""
+            if payload.cwd:
+                from pathlib import Path
+                project_name = Path(payload.cwd).name
+            _state_module.session_state = _state_module.SessionState(
+                current_session_id=new_session_id,
+                project_name=project_name,
+            )
+        await _watcher.stop_all()
+        await _ws_manager.broadcast_hook_event("session_reset", {"project_name": project_name})
+        # Continue to register the new agent below
+    elif not known_session_id and new_session_id:
+        # First agent ever — set session info
+        async with _state_module.state_lock:
+            _state_module.session_state.current_session_id = new_session_id
+            if payload.cwd and not _state_module.session_state.project_name:
+                from pathlib import Path
+                _state_module.session_state.project_name = Path(payload.cwd).name
+
     agent_id = payload.agent_id
     if not agent_id:
         agent_id = str(uuid.uuid4())
@@ -62,6 +91,15 @@ async def _handle_start(payload: HookPayload) -> None:
     # The watcher is module-level; tests can replace _watcher with a stub.
     if transcript_path:
         _watcher.start_watching(agent_id, transcript_path)
+
+    await _ws_manager.broadcast_hook_event(
+        "agent_start",
+        {
+            "agent_id": agent_id,
+            "agent_type": agent_type,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        },
+    )
 
 
 async def _handle_stop(payload: HookPayload) -> None:
@@ -116,10 +154,26 @@ async def _handle_stop(payload: HookPayload) -> None:
         agent.status = AgentStatus.completed
         agent.stopped_at = time.time()
         agent.agent_transcript_path = agent_transcript_path
+        _stop_total_tokens = _state_module.session_state.total_tokens
+        _stop_started_at = _state_module.session_state.started_at
 
     # Stop watching the transcript — done outside the lock to avoid holding it
     # longer than necessary (stop_watching is async but non-blocking in practice).
     await _watcher.stop_watching(resolved_id)
+
+    _elapsed = (
+        round(time.time() - _stop_started_at, 2)
+        if _stop_started_at is not None
+        else 0.0
+    )
+    await _ws_manager.broadcast_hook_event(
+        "agent_stop",
+        {
+            "agent_id": resolved_id,
+            "tokens": _stop_total_tokens,
+            "elapsed_seconds": _elapsed,
+        },
+    )
 
 
 router = APIRouter()

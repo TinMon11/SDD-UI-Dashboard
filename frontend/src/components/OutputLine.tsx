@@ -8,10 +8,13 @@ export function OutputLine({ line }: OutputLineProps) {
 
   const isError = trimmed.startsWith('Error') || trimmed.startsWith('✗')
   const isPrompt = line.startsWith('▸ ')
+  const isDispatch = line.startsWith('→ ')
   const isToolCall = line.startsWith('  ') && !isError && !isPrompt
 
   const color = isError
     ? 'var(--red)'
+    : isDispatch
+    ? 'var(--green)'
     : isPrompt
     ? 'var(--amber)'
     : isToolCall

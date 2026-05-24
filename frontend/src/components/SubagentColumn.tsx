@@ -117,6 +117,20 @@ export function SubagentColumn({ agent }: SubagentColumnProps) {
     >
       {compactCard}
 
+      {agent.current_tool && (
+        <div style={{
+          padding: '4px 12px',
+          color: 'var(--muted)',
+          fontSize: '11px',
+          borderBottom: isExpanded ? '1px solid var(--border)' : undefined,
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+        }}>
+          {agent.current_tool}
+        </div>
+      )}
+
       {isExpanded && (
         <>
           {/* Stats row */}

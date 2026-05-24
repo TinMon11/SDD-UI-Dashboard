@@ -26,6 +26,8 @@ class SessionState(BaseModel):
     agents: dict[str, AgentState] = {}
     total_tokens: int = 0
     started_at: float | None = None              # set on first hook received
+    current_session_id: str | None = None
+    project_name: str = ""
 
 
 # Module-level singletons — imported directly by routers

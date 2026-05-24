@@ -23,7 +23,6 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 import sdd_dashboard.state.session as _state_module
 from sdd_dashboard.state.session import state_lock, session_state
 from sdd_dashboard.watcher.parser import (
-    PromptEvent,
     TextOutputEvent,
     ToolUseEvent,
     TranscriptEvent,
@@ -137,34 +136,32 @@ class ConnectionManager:
 
         elif isinstance(event, ToolUseEvent):
             async with state_lock:
+                agent = _state_module.session_state.agents.get(agent_id)
                 started_at = _state_module.session_state.started_at
             elapsed = round(time.time() - started_at, 2) if started_at is not None else 0.0
-            await self._broadcast(
-                {
+            is_orch = agent is not None and "orchestrator" in (agent.agent_type or "").lower()
+
+            if is_orch and event.tool_name == "Agent":
+                # Orchestrator dispatching a subagent — format as dispatch line
+                description = str(event.tool_input.get("description", ""))[:120]
+                subagent_type = str(event.tool_input.get("subagent_type", "agent"))
+                content = f"→ {subagent_type}: {description}"
+                await self._broadcast({
                     "type": "agent_output",
                     "agent_id": agent_id,
-                    "content": _format_tool_call(event),
+                    "content": content,
                     "tokens": 0,
                     "elapsed_seconds": elapsed,
-                }
-            )
-
-        elif isinstance(event, PromptEvent):
-            async with state_lock:
-                started_at = _state_module.session_state.started_at
-            elapsed = round(time.time() - started_at, 2) if started_at is not None else 0.0
-            first_line = event.text.split("\n")[0][:200]
-            await self._broadcast(
-                {
-                    "type": "agent_output",
+                })
+            else:
+                # Non-orchestrator tool call — send as agent_tool
+                await self._broadcast({
+                    "type": "agent_tool",
                     "agent_id": agent_id,
-                    "content": f"▸ {first_line}",
-                    "tokens": 0,
-                    "elapsed_seconds": elapsed,
-                }
-            )
+                    "tool": _format_tool_call(event),
+                })
 
-        # ToolResultEvent is intentionally ignored.
+        # ToolResultEvent and PromptEvent are intentionally ignored.
 
     async def broadcast_hook_event(self, event_type: str, data: dict) -> None:
         """Broadcast a lifecycle event originating from hooks.py."""

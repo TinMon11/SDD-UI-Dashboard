@@ -178,6 +178,8 @@ Before submitting a PR:
 - Session persistence across server restarts
 - `Stop` hook auto-registration in CLI
 - OS notification when a session completes
+- Pressing **Esc** to cancel leaves the subagent stuck in *working* state — it never receives a stop signal
+- Subagent output is **not streamed in real-time** — it appears all at once when the agent finishes
 
 ---
 

@@ -39,3 +39,9 @@ Thumbs.db
 # Frontend (Phase 4+)
 node_modules/
 frontend/dist/
+frontend/tsconfig.app.tsbuildinfo
+frontend/tsconfig.node.tsbuildinfo
+
+# Claude local settings
+.claude/
+.atl/

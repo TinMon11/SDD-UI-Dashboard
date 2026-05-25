@@ -10,6 +10,8 @@ When Claude Code runs an SDD workflow, subagents execute **silently** in the bac
 
 ## ✨ What it looks like
 
+![sdd-dashboard screenshot](frontend/src/assets/Dashboard.png)
+
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │  ○ sdd-dashboard                pampa-storm          48.2k tok   │

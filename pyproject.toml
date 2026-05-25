@@ -18,16 +18,15 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
 ]
-
-[project.urls]
-Homepage = "https://github.com/TinMon11/sdd-dashboard"
-Repository = "https://github.com/TinMon11/sdd-dashboard"
-
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
     "watchfiles>=0.21",
 ]
+
+[project.urls]
+Homepage = "https://github.com/TinMon11/sdd-dashboard"
+Repository = "https://github.com/TinMon11/sdd-dashboard"
 
 [project.scripts]
 sdd-dashboard = "sdd_dashboard.cli:main"

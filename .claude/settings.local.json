@@ -6,7 +6,11 @@
       "WebFetch(domain:docs.anthropic.com)",
       "Bash(python3 *)",
       "Bash(py --version)",
-      "Bash(python *)"
+      "Bash(python *)",
+      "Bash(git add *)",
+      "Bash(git rm *)",
+      "Bash(git commit *)",
+      "WebFetch(domain:github.com)"
     ]
   }
 }

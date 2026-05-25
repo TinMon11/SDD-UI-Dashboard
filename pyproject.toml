@@ -6,7 +6,23 @@ build-backend = "hatchling.build"
 name = "sdd-dashboard"
 version = "0.1.0"
 description = "Local dashboard observing SDD workflows in Claude Code"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
+keywords = ["claude", "sdd", "dashboard", "ai", "agents"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+
+[project.urls]
+Homepage = "https://github.com/TinMon11/sdd-dashboard"
+Repository = "https://github.com/TinMon11/sdd-dashboard"
+
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
@@ -27,6 +43,9 @@ dev = [
 include = [
     "sdd_dashboard/**",
 ]
+
+[tool.hatch.build.targets.wheel.force-include]
+"sdd_dashboard/static" = "sdd_dashboard/static"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

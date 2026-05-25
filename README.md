@@ -1,12 +1,14 @@
-# sdd-dashboard
+# 🧠 sdd-dashboard
 
-A local web dashboard that makes [gentle-ai](https://github.com/Gentleman-Programming/gentle-ai) subagents visible.
+> ***Make your AI agents visible.***
 
-When Claude Code runs an SDD workflow, subagents execute silently in the background. You see nothing except a blinking cursor. `sdd-dashboard` fixes that — each subagent gets its own column with real-time output, token counts, and elapsed time.
+A local web dashboard that brings [gentle-ai](https://github.com/Gentleman-Programming/gentle-ai) subagents out of the shadows.
+
+When Claude Code runs an SDD workflow, subagents execute **silently** in the background — you see nothing except a blinking cursor. `sdd-dashboard` fixes that. Each subagent gets its own column with **real-time output**, token counts, and elapsed time.
 
 ---
 
-## What it looks like
+## ✨ What it looks like
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -23,27 +25,27 @@ When Claude Code runs an SDD workflow, subagents execute silently in the backgro
 
 ---
 
-## Requirements
+## 📋 Requirements
 
-- Python 3.11+
+- **Python** 3.11+
 - [Claude Code](https://claude.ai/code) with [gentle-ai](https://github.com/Gentleman-Programming/gentle-ai) installed
-- Node.js 18+ (only if building the frontend from source)
+- **Node.js** 18+ *(only if building the frontend from source)*
 
 ---
 
-## Installation
+## 🚀 Installation
 
 ```bash
 pipx install sdd-dashboard
 ```
 
-That's it. The installer automatically adds the required hooks to `~/.claude/settings.json`.
+That's it. The installer **automatically** adds the required hooks to `~/.claude/settings.json`.
 
-> **No pipx?** Install it with `pip install pipx && pipx ensurepath`.
+> 💡 **No pipx?** Install it with `pip install pipx && pipx ensurepath`.
 
 ---
 
-## Usage
+## 🖥️ Usage
 
 ```bash
 # Start the dashboard (opens browser at http://localhost:3000)
@@ -56,11 +58,11 @@ sdd-dashboard --port 4000
 sdd-dashboard --no-open
 ```
 
-Then open Claude Code and run any gentle-ai SDD workflow normally. The dashboard activates itself when subagents start.
+Then open Claude Code and run any gentle-ai SDD workflow normally. The dashboard **activates itself** when subagents start.
 
 ---
 
-## How it works
+## ⚙️ How it works
 
 ```
 Claude Code (terminal)
@@ -76,11 +78,11 @@ React frontend (browser)
     └── SubagentColumns    — one column per active subagent
 ```
 
-The dashboard is **read-only**. It does not modify Claude Code or gentle-ai. It only observes.
+The dashboard is ***read-only***. It does not modify Claude Code or gentle-ai. It only observes.
 
 ---
 
-## Stack
+## 🛠️ Stack
 
 | Layer | Tech |
 |-------|------|
@@ -93,7 +95,7 @@ The dashboard is **read-only**. It does not modify Claude Code or gentle-ai. It 
 
 ---
 
-## Development setup
+## 🧑‍💻 Development setup
 
 ### Backend
 
@@ -126,7 +128,7 @@ cd frontend && npm run dev
 
 ---
 
-## Project structure
+## 📁 Project structure
 
 ```
 sdd-dashboard/
@@ -158,31 +160,31 @@ sdd-dashboard/
 
 ---
 
-## Contributing
+## 🤝 Contributing
 
-Contributions are welcome. Open an issue first to discuss what you'd like to change.
+Contributions are welcome. **Open an issue first** to discuss what you'd like to change.
 
 Before submitting a PR:
 
 - Backend: run `pytest tests/`
 - Frontend: run `npm run typecheck && npm run build`
-- Keep PRs focused — one thing at a time
+- Keep PRs focused — *one thing at a time*
 
-### Known gaps (good first issues)
+### 🐛 Known gaps *(good first issues)*
 
-- Per-agent token tracking (currently stubbed in `watcher/transcript.py`)
+- Per-agent token tracking *(currently stubbed in `watcher/transcript.py`)*
 - Session persistence across server restarts
 - `Stop` hook auto-registration in CLI
 - OS notification when a session completes
 
 ---
 
-## Relation to gentle-ai
+## 🔗 Relation to gentle-ai
 
-This project is a companion tool for [gentle-ai](https://github.com/Gentleman-Programming/gentle-ai). It has no runtime dependency on it — it only depends on Claude Code's hook system and `.jsonl` transcript format. If gentle-ai updates, the dashboard is unaffected.
+This project is a companion tool for [gentle-ai](https://github.com/Gentleman-Programming/gentle-ai). It has **no runtime dependency** on it — it only depends on Claude Code's hook system and `.jsonl` transcript format. If gentle-ai updates, the dashboard is unaffected.
 
 ---
 
-## License
+## 📄 License
 
 MIT

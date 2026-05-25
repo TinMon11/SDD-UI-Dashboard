@@ -4,9 +4,19 @@ import { SubagentColumn } from './SubagentColumn'
 export function SubagentRow() {
   const [state] = useSessionStore()
 
-  // Exclude orchestrator agents; sort by start time (stable — no reordering on status change)
-  const subagents = Object.values(state.agents)
+  // Exclude orchestrator agents; one column per agent_type — latest run wins, ordered by latest start
+  const allSubagents = Object.values(state.agents)
     .filter(a => !a.agent_type.toLowerCase().includes('orchestrator'))
+
+  // Keep only the most recent agent per type, then sort by that agent's started_at
+  const latestByType = new Map<string, (typeof allSubagents)[number]>()
+  for (const agent of allSubagents) {
+    const existing = latestByType.get(agent.agent_type)
+    if (!existing || (agent.started_at ?? 0) > (existing.started_at ?? 0)) {
+      latestByType.set(agent.agent_type, agent)
+    }
+  }
+  const subagents = Array.from(latestByType.values())
     .sort((a, b) => (a.started_at ?? 0) - (b.started_at ?? 0))
 
   return (

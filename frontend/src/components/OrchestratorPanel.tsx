@@ -25,7 +25,7 @@ export function OrchestratorPanel() {
   return (
     <section
       style={{
-        height: '200px',
+        height: '340px',
         flexShrink: 0,
         borderBottom: '1px solid var(--border)',
         display: 'flex',

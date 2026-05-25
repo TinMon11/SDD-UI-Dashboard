@@ -21,8 +21,8 @@ export function OutputLine({ line }: OutputLineProps) {
     ? 'var(--muted)'
     : 'var(--text)'
 
-  const display = isPrompt && trimmed.length > 200
-    ? trimmed.slice(0, 200) + '...'
+  const display = isPrompt && trimmed.length > 500
+    ? trimmed.slice(0, 500) + '...'
     : trimmed
 
   return (

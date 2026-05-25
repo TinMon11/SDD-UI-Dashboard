@@ -53,6 +53,8 @@ async def _handle_start(payload: HookPayload) -> None:
             if payload.cwd and not _state_module.session_state.project_name:
                 from pathlib import Path
                 _state_module.session_state.project_name = Path(payload.cwd).name
+        project_name = _state_module.session_state.project_name
+        await _ws_manager.broadcast_hook_event("session_reset", {"project_name": project_name, "session_id": new_session_id})
 
     agent_id = payload.agent_id
     if not agent_id:

@@ -21,6 +21,10 @@ export function OutputLine({ line }: OutputLineProps) {
     ? 'var(--muted)'
     : 'var(--text)'
 
+  const display = isPrompt && trimmed.length > 200
+    ? trimmed.slice(0, 200) + '...'
+    : trimmed
+
   return (
     <div
       style={{
@@ -31,7 +35,7 @@ export function OutputLine({ line }: OutputLineProps) {
         padding: '0 2px',
       }}
     >
-      {trimmed}
+      {display}
     </div>
   )
 }

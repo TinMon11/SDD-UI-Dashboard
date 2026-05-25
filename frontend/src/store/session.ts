@@ -65,7 +65,8 @@ function isOrchestratorType(agent_type: string): boolean {
 }
 
 function addOrchestratorLines(current: string[], newLines: string[]): string[] {
-  const combined = [...current, ...newLines]
+  const filtered = newLines.filter(l => l.startsWith('→ ') || l.startsWith('▸ '))
+  const combined = [...current, ...filtered]
   if (combined.length > MAX_OUTPUT_LINES) {
     return combined.slice(combined.length - MAX_OUTPUT_LINES)
   }
